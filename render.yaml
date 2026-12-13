@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: market-realtime-api
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: "node server.js"
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: PORT
+        value: 3000
+      - key: DEMO_MODE
+        value: "false"
+      - key: REQUIRE_SIGNATURE
+        value: "true"
+      - key: RATE_LIMIT_PER_MIN
+        value: "0"
+      # Render auto-generates strong secret credentials for your app:
+      - key: API_KEY
+        generateValue: true
+      - key: API_SECRET
+        generateValue: true
+      # Optional: lock API to your Android package ID (e.g. com.lihov.tradingapp)
+      # - key: APP_ID
+      #   value: com.lihov.tradingapp
+      # Optional: free Twelve Data key for true Forex spot XAU/USD
+      # - key: TWELVEDATA_API_KEY
+      #   sync: false
