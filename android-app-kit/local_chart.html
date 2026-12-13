@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>In-App TradingView Candlestick Chart</title>
+  <!-- Place this file in Android: app/src/main/assets/local_chart.html -->
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #0b0e14; color: #e6eaf2; overflow: hidden; font-family: -apple-system, Roboto, sans-serif; }
+    #chart { position: absolute; inset: 0; }
+    .hud {
+      position: absolute; top: 8px; left: 10px; z-index: 5; pointer-events: none;
+      display: flex; gap: 8px; font-size: 11px; font-variant-numeric: tabular-nums;
+      background: rgba(11,14,20,0.75); padding: 4px 8px; border-radius: 6px;
+    }
+    .hud span { color: #848e9c; margin-right: 2px; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <b id="title">XAUUSD · 5m</b>
+    <div><span>O</span><b id="o">--</b></div>
+    <div><span>H</span><b id="h">--</b></div>
+    <div><span>L</span><b id="l">--</b></div>
+    <div><span>C</span><b id="c">--</b></div>
+  </div>
+  <div id="chart"></div>
+
+  <script>
+    const el = document.getElementById('chart');
+    const chart = LightweightCharts.createChart(el, {
+      layout: { background: { type: 'solid', color: '#0b0e14' }, textColor: '#9aa4b5', fontSize: 11 },
+      grid: { vertLines: { color: '#171c28' }, horzLines: { color: '#171c28' } },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale: { borderColor: '#252b3b', scaleMargins: { top: 0.08, bottom: 0.22 } },
+      timeScale: { borderColor: '#252b3b', timeVisible: true },
+    });
+
+    const candles = chart.addCandlestickSeries({
+      upColor: '#26a69a', downColor: '#ef5350', borderVisible: false,
+      wickUpColor: '#26a69a', wickDownColor: '#ef5350',
+    });
+    const vol = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: '' });
+    vol.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    const ema20 = chart.addLineSeries({ color: '#f0b90b', lineWidth: 1.4, priceLineVisible: false, lastValueVisible: false });
+
+    new ResizeObserver(() => chart.applyOptions({ width: el.clientWidth, height: el.clientHeight })).observe(el);
+
+    let allBars = [];
+
+    function updateHud(b) {
+      if (!b) return;
+      document.getElementById('o').textContent = Number(b.open).toFixed(2);
+      document.getElementById('h').textContent = Number(b.high).toFixed(2);
+      document.getElementById('l').textContent = Number(b.low).toFixed(2);
+      document.getElementById('c').textContent = Number(b.close).toFixed(2);
+    }
+
+    function calcEma(bars, period) {
+      if (!bars.length) return [];
+      const k = 2 / (period + 1);
+      let e = bars[0].close;
+      return bars.map((b, i) => {
+        e = i === 0 ? b.close : b.close * k + e * (1 - k);
+        return { time: b.time, value: Number(e.toFixed(2)) };
+      });
+    }
+
+    // Called from Android Kotlin: webView.evaluateJavascript("window.setCandles('XAUUSD','5m', [...])", null)
+    window.setCandles = function (symbol, interval, bars) {
+      document.getElementById('title').textContent = `${symbol} · ${interval}`;
+      allBars = bars || [];
+      candles.setData(allBars);
+      vol.setData(allBars.map((b) => ({
+        time: b.time, value: b.volume || 0,
+        color: b.close >= b.open ? 'rgba(38,166,154,0.35)' : 'rgba(239,83,80,0.35)',
+      })));
+      ema20.setData(calcEma(allBars, 20));
+      chart.timeScale().fitContent();
+      updateHud(allBars[allBars.length - 1]);
+    };
+
+    // Called from Android Kotlin on every live WebSocket candle update
+    window.updateCandle = function (bar) {
+      if (!bar) return;
+      candles.update(bar);
+      vol.update({
+        time: bar.time, value: bar.volume || 0,
+        color: bar.close >= bar.open ? 'rgba(38,166,154,0.35)' : 'rgba(239,83,80,0.35)',
+      });
+      const last = allBars[allBars.length - 1];
+      if (last && last.time === bar.time) allBars[allBars.length - 1] = bar;
+      else allBars.push(bar);
+      ema20.setData(calcEma(allBars, 20));
+      updateHud(bar);
+    };
+  </script>
+</body>
+</html>
